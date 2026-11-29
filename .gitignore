@@ -1,0 +1,8 @@
+# Holds your PIN: never commit it
+config.json
+
+# Crash log written by the tray app
+bed-remote-error.log
+
+__pycache__/
+*.pyc

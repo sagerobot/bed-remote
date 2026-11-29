@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bed Remote">
+<title>Bed Remote</title>
+<style>
+  :root {
+    --bg: #0b0b0c; --panel: #131417; --panel2: #18191c; --press: #24252a; --line: #1d1e22;
+    --text: #c8c9ce; --bright: #dedfe3; --muted: #6b6e78; --amber: #c9a86a; --amber-bg: #2a2418;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+  }
+  body { display: flex; flex-direction: column;
+         padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; touch-action: manipulation; }
+  svg { width: 22px; height: 22px; fill: currentColor; }
+
+  /* PIN screen */
+  #login { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px;
+           max-width: 320px; width: 100%; margin: 0 auto; }
+  #login h1 { margin: 0; font-size: 22px; font-weight: 500; color: var(--bright); }
+  #login p { margin: 0; color: var(--muted); }
+  #pin { font-size: 28px; letter-spacing: 8px; text-align: center; padding: 14px; background: var(--panel);
+         color: var(--bright); border: 1px solid var(--line); border-radius: 12px; }
+  #connect { padding: 14px; border: 0; border-radius: 12px; background: var(--amber-bg); color: var(--amber); }
+  #loginMsg { min-height: 1.3em; color: var(--amber); }
+
+  #app { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; position: relative; }
+  header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+  #status { flex: 1; min-width: 0; color: var(--muted); font-size: 13px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips { display: flex; gap: 6px; flex: 0 0 auto; }
+  #chip, #swipeChip { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+          background: var(--panel2); border: 0; color: var(--muted); font-size: 13px; }
+  #chip.on, #swipeChip.on { color: var(--amber); background: var(--amber-bg); }
+  #chip svg, #swipeChip svg { width: 15px; height: 15px; }
+
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #videosBtn { color: var(--amber); }
+  .pages button { height: 36px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line);
+                  color: var(--muted); font-size: 13px; }
+
+  .gs { flex: 1; min-height: 0; display: flex; gap: 8px; }
+  #pad { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; touch-action: none;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+         color: #4c4e56; font-size: 13px; text-align: center; transition: background .15s; }
+  #pad.flash { background: #17181b; }
+  #fb { font-size: 20px; color: var(--bright); min-height: 28px; font-weight: 500; }
+  #vol { flex: 0 0 52px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+         touch-action: none; position: relative; overflow: hidden; color: var(--muted); }
+  #volFill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #2a2b30;
+             border-top: 2px solid #6b6e78; transition: height .2s, background .3s, border-color .3s; }
+  #vol.drag #volFill { transition: none; background: #4a3d20; border-top-color: var(--amber); }
+  #vol.muted #volFill { background: #1c1d21; border-top-color: #3a3b41; }
+  #vol .end { position: absolute; left: 0; right: 0; text-align: center; font-size: 20px; color: #4c4e56; }
+  #volNum { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+            font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); }
+  #vol.drag #volNum { color: var(--bright); font-weight: 600; }
+
+  .r3 { display: grid; grid-template-columns: 1fr 72px 1fr; gap: 8px; }
+  .r3 button { height: 60px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line);
+               font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .sm { display: grid; grid-template-columns: 1fr 1fr 52px; gap: 8px; }
+  .sm button { height: 42px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line);
+               color: #8a8c95; font-size: 13px; }
+  .down { background: var(--press) !important; }
+
+  /* Touchpad + keyboard */
+  .row { display: flex; gap: 8px; }
+  .row button, .clicks button { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; }
+  .row button { min-width: 52px; min-height: 52px; padding: 0 12px; font-size: 20px; }
+  #kb { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 0 14px; min-height: 52px;
+        background: var(--panel); color: var(--bright); border: 1px solid var(--line); border-radius: 14px; }
+  #kb:focus { outline: 1px solid var(--amber); }
+  #tp { flex: 1; min-height: 120px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line);
+        touch-action: none; display: flex; align-items: center; justify-content: center; text-align: center;
+        color: #4c4e56; font-size: 13px; line-height: 1.7; padding: 20px; }
+  .clicks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .clicks button { min-height: 72px; font-size: 17px; }
+
+  /* Bottom sheets */
+  #shade { position: absolute; inset: -10px; background: rgba(0,0,0,.6); }
+  .sheet { position: absolute; left: -10px; right: -10px; bottom: -10px; background: #121316;
+           border-top: 1px solid #24252a; border-radius: 22px 22px 0 0;
+           padding: 16px 16px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+  .sheet h2 { margin: 0; font-size: 16px; font-weight: 500; color: var(--bright); display: flex; justify-content: space-between; }
+  .sheet h2 button { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 0 4px; }
+  .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .opts button, .seg button, .sheet .big { height: 44px; border-radius: 12px; background: var(--panel2);
+         border: 1px solid var(--line); font-size: 14px; }
+  .opts button.on, .seg button.on { background: var(--amber-bg); color: var(--amber); border-color: #4a3d20; }
+  .toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+  .sw { flex: 0 0 auto; width: 46px; height: 28px; border-radius: 14px; background: #26272c; border: 0; position: relative; }
+  .sw::after { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%;
+               background: #6b6e78; transition: left .15s; }
+  .sw.on { background: #4a3d20; }
+  .sw.on::after { left: 22px; background: var(--amber); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
+
+  /* Videos drawer */
+  #videoSheet { top: 5%; padding-bottom: 0; }
+  #vlist { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+           margin: 0 -16px; padding: 0 16px max(20px, env(safe-area-inset-bottom)); }
+  .vitem { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid #1a1b1e; }
+  .vitem img { flex: 0 0 140px; width: 140px; height: 79px; object-fit: cover; border-radius: 10px; background: #1b1c20; }
+  .vitem.down { background: var(--press); }
+  .vt { font-size: 14px; color: var(--bright); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical; overflow: hidden; }
+  .vm { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  #upCard { background: #16171a; border: 1px solid #24252a; border-radius: 18px; padding: 14px; margin-bottom: 12px; }
+  #upHead { font-size: 16px; color: var(--amber); margin-bottom: 10px; }
+  #upHead.paused { color: var(--muted); font-size: 14px; }
+  #upImg { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; background: #1b1c20; display: block; }
+  #upTitle { font-size: 17px; color: var(--bright); margin: 10px 0 2px; line-height: 1.3; }
+  .upbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .upbtns button { height: 68px; border-radius: 16px; font-size: 18px; border: 1px solid var(--line); background: var(--panel2); }
+  #upPlay { background: var(--amber-bg); color: var(--amber); border-color: #4a3d20; }
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 30px 10px; line-height: 1.5; }
+
+  /* Still watching? */
+  #warn { position: absolute; inset: -10px; background: rgba(5,5,6,.96); display: flex; flex-direction: column;
+          align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
+  #warn .t { font-size: 30px; color: var(--bright); }
+  #warn .c { font-size: 18px; color: var(--amber); }
+  #warn .h { font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<section id="login" hidden>
+  <h1>Bed Remote</h1>
+  <p>Enter the PIN shown in the window on your PC.</p>
+  <input id="pin" type="tel" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••••">
+  <button id="connect">Connect</button>
+  <div id="loginMsg"></div>
+</section>
+
+<section id="app" hidden>
+  <header>
+    <span id="status">Connected</span>
+    <div class="chips">
+      <button id="swipeChip" aria-label="Auto-scroll Shorts" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14l5 5 5-5M7 6l5 5 5-5"/></svg>
+        <span id="swipeChipText">Auto-scroll</span>
+      </button>
+      <button id="chip" aria-label="Sleep timer">
+        <svg viewBox="0 0 24 24"><path d="M12.3 3a9 9 0 1 0 8.7 11.3A7 7 0 0 1 12.3 3z"/></svg>
+        <span id="chipText">Off</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="view" id="remoteView">
+    <div class="pages">
+      <button data-action="nav_home">Home</button>
+      <button data-action="nav_shorts">Shorts</button>
+      <button data-action="nav_subs">Subs</button>
+      <button id="videosBtn">Videos</button>
+    </div>
+    <div class="gs">
+      <div id="pad">
+        <div id="fb"></div>
+        <span>Swipe up: next</span>
+        <span>Swipe down: previous</span>
+        <span>Tap: pause</span>
+        <span style="margin-top:8px">Double-tap left / right: 5s</span>
+      </div>
+      <div id="vol" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100">
+        <div id="volFill"></div>
+        <span class="end" style="top:8px">+</span>
+        <span id="volNum">–</span>
+        <span class="end" style="bottom:8px">−</span>
+      </div>
+    </div>
+    <div class="r3">
+      <button data-action="voldown" data-repeat>Vol −</button>
+      <button data-action="playpause" aria-label="Play or pause">
+        <svg viewBox="0 0 24 24"><path d="M5 4l9 8-9 8zM15 5h2.5v14H15zM19.5 5H22v14h-2.5z"/></svg>
+      </button>
+      <button data-action="volup" data-repeat>Vol +</button>
+    </div>
+    <div class="sm">
+      <button id="screenBtn">Screen off</button>
+      <button data-action="fullscreen">Fullscreen</button>
+      <button id="moreBtn" aria-label="More">⋯</button>
+    </div>
+  </div>
+
+  <div class="view" id="touchView" hidden>
+    <div class="row">
+      <button id="backBtn" aria-label="Back to remote">◀</button>
+      <input id="kb" type="text" placeholder="Tap here to type" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Type on the PC">
+      <button data-key="backspace" aria-label="Backspace">⌫</button>
+      <button data-key="enter" aria-label="Enter">⏎</button>
+    </div>
+    <div id="tp">Drag to move the mouse · Tap to click<br>Two fingers: scroll<br>Two-finger tap: right-click</div>
+    <div class="clicks">
+      <button data-key="click">Left click</button>
+      <button data-key="rightclick">Right click</button>
+    </div>
+  </div>
+
+  <div id="shade" hidden></div>
+
+  <div class="sheet" id="timerSheet" hidden>
+    <h2>Sleep timer <button data-close>Done</button></h2>
+    <div class="opts" id="opts">
+      <button data-min="0">Off</button><button data-min="15">15 min</button><button data-min="30">30 min</button>
+      <button data-min="45">45 min</button><button data-min="60">60 min</button><button data-min="90">90 min</button>
+    </div>
+    <div class="toggle"><span>Notice when I fall asleep</span><button class="sw" id="autoSw" aria-label="Notice when I fall asleep"></button></div>
+    <div id="autoOpts">
+      <p class="note" style="margin-bottom:8px">Ask if I'm still watching after this many videos play on their own, untouched:</p>
+      <div class="seg" id="seg"><button data-n="1">1 video</button><button data-n="2">2 videos</button><button data-n="3">3 videos</button></div>
+      <p class="note" id="shortsNote" style="margin-top:8px"></p>
+    </div>
+    <div class="toggle"><span>Auto-scroll Shorts</span><button class="sw" id="swipeSw" aria-label="Auto-scroll Shorts"></button></div>
+    <p class="note">Goes to the next Short when each one ends. After 30 minutes without a touch, a big
+      number counts down 5 Shorts beside the video; the last one plays twice while fading out, then the
+      ultrawide goes black. Any touch starts the 30 minutes over.</p>
+    <button class="big" id="testBtn">Test it: wind down after 1 minute</button>
+    <p class="note" id="helperNote"></p>
+    <p class="note">When it's time: “Still watching?” for 2 minutes, then the video fades out and pauses and the ultrawide goes black. The PC stays on.</p>
+    <button class="big" id="offNow">Screen off now</button>
+  </div>
+
+  <div class="sheet" id="moreSheet" hidden>
+    <h2>More <button data-close>Done</button></h2>
+    <button class="big" id="toTouch">Touchpad and keyboard</button>
+    <button class="big" data-action="mute">Mute</button>
+    <button class="big" id="lock">Lock this remote</button>
+  </div>
+
+  <div class="sheet" id="videoSheet" hidden>
+    <h2>Videos <button data-close>Done</button></h2>
+    <div id="vlist">
+      <div id="upCard" hidden>
+        <div id="upHead"></div>
+        <img id="upImg" alt="">
+        <div id="upTitle"></div>
+        <div class="vm" id="upMeta"></div>
+        <div class="upbtns"><button id="upCancel">Cancel</button><button id="upPlay">Play now</button></div>
+      </div>
+      <div id="vitems"></div>
+    </div>
+  </div>
+
+  <div id="warn" hidden>
+    <div class="t" id="warnTitle">Still watching?</div>
+    <div class="c" id="warnCount"></div>
+    <div class="h">Tap anywhere</div>
+  </div>
+</section>
+
+<script>
+const LABELS = {
+  next: "Next", prev: "Previous", playpause: "Play / Pause", volup: "Volume up", voldown: "Volume down",
+  mute: "Mute", back: "Back 5s", forward: "Forward 5s", fullscreen: "Fullscreen", click: "Click",
+  rightclick: "Right-click", screenoff: "Screen off", screenon: "Screen on",
+  nav_home: "Home", nav_shorts: "Shorts", nav_subs: "Subscriptions",
+  play: "Playing", upnext_cancel: "Autoplay cancelled", upnext_play: "Playing next",
+};
+const $ = (id) => document.getElementById(id);
+let pin = localStorage.getItem("bedRemotePin") || "";
+let state = null;
+
+// ---------- Connection ----------
+function showLogin(msg) {
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("loginMsg").textContent = msg || "";
+  $("pin").value = "";
+}
+function showApp() {
+  $("login").hidden = true;
+  $("app").hidden = false;
+  setStatus("Connected");
+  refreshState();
+}
+function setStatus(text, isError) {
+  $("status").textContent = text;
+  $("status").style.color = isError ? "var(--amber)" : "";
+}
+async function post(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-PIN": pin },
+    body: JSON.stringify(body || {}),
+  });
+}
+function handleBad(r) {
+  if (r.status === 401) { localStorage.removeItem("bedRemotePin"); showLogin("PIN changed. Enter the new one."); return true; }
+  if (r.status === 429) { setStatus("Locked for a minute", true); return true; }
+  if (!r.ok) { setStatus("Error " + r.status, true); return true; }
+  return false;
+}
+async function tryPin(candidate) {
+  pin = candidate;
+  try {
+    const r = await post("/api/check");
+    if (r.ok) { localStorage.setItem("bedRemotePin", pin); showApp(); return; }
+    localStorage.removeItem("bedRemotePin");
+    showLogin(r.status === 429 ? "Too many wrong PINs. Wait a minute and try again." : "Wrong PIN.");
+  } catch {
+    showLogin("Can't reach the PC. Is Bed Remote running?");
+  }
+}
+
+let flashTimer;
+async function send(action, extra) {
+  if (navigator.vibrate) navigator.vibrate(12);
+  $("fb").textContent = LABELS[action] || "";
+  $("pad").classList.add("flash");
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { $("pad").classList.remove("flash"); $("fb").textContent = ""; }, 700);
+  try {
+    const r = await post("/api/cmd", Object.assign({ action }, extra));
+    if (handleBad(r)) return;
+    setStatus("Connected");
+    lastAwake = Date.now();
+    if (action === "screenoff" || action === "screenon") refreshState();
+    if (action === "volup" || action === "voldown" || action === "mute") { volHoldUntil = 0; refreshState(); }
+  } catch {
+    setStatus("PC not reachable", true);
+  }
+}
+
+// ---------- Sleep state (timer chip, Still watching?, Screen off) ----------
+function fmt(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+// Scrolled down the video list = still choosing, so the PC holds autoplay.
+function browsing() { return !$("videoSheet").hidden && $("vlist").scrollTop > 40; }
+let videosVersion = -1, lastUpId = null;
+async function refreshState() {
+  if ($("app").hidden || document.hidden) return;
+  try {
+    const r = await post("/api/state", { browsing: browsing() });
+    if (handleBad(r)) return;
+    state = await r.json();
+    state.at = Date.now();
+    const upId = state.upnext ? state.upnext.id : null;
+    if (upId && upId !== lastUpId) openVideos();  // a video just ended: show what's next
+    lastUpId = upId;
+    if (!$("videoSheet").hidden && state.videos_version !== videosVersion) loadVideos();
+    render();
+  } catch { setStatus("PC not reachable", true); }
+}
+
+// ---------- Videos drawer ----------
+const thumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+function openVideos() {
+  if ($("videoSheet").hidden) { closeSheets(); openSheet("videoSheet"); }
+  $("vlist").scrollTop = 0;
+  loadVideos();
+}
+async function loadVideos() {
+  try {
+    const r = await post("/api/videos");
+    if (handleBad(r)) return;
+    const data = await r.json();
+    videosVersion = data.version;
+    const box = $("vitems");
+    box.replaceChildren();
+    if (!data.list.length) {
+      const d = document.createElement("div");
+      d.className = "empty";
+      d.textContent = state && !state.helper
+        ? "The YouTube helper isn't connected. Right-click the tray icon on the PC > Install YouTube helper."
+        : "No videos on this YouTube page yet. Open a video, Home or Subscriptions.";
+      box.append(d);
+      return;
+    }
+    for (const v of data.list) {
+      const row = document.createElement("div");
+      row.className = "vitem";
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = ""; img.src = thumb(v.id);
+      const info = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "vt"; title.textContent = v.title;
+      const meta = document.createElement("div");
+      meta.className = "vm"; meta.textContent = [v.channel, v.duration].filter(Boolean).join(" · ");
+      info.append(title, meta);
+      row.append(img, info);
+      row.addEventListener("click", () => {
+        row.classList.add("down");
+        send("play", { id: v.id });
+        setTimeout(closeSheets, 150);
+      });
+      box.append(row);
+    }
+  } catch { setStatus("PC not reachable", true); }
+}
+let wasBrowsing = false;
+$("vlist").addEventListener("scroll", () => {
+  const b = browsing();
+  if (b !== wasBrowsing) { wasBrowsing = b; refreshState(); }  // pause / restart autoplay right away
+}, { passive: true });
+$("videosBtn").addEventListener("click", openVideos);
+$("upCancel").addEventListener("click", () => send("upnext_cancel"));
+$("upPlay").addEventListener("click", () => { send("upnext_play"); setTimeout(closeSheets, 150); });
+
+function renderUpnext() {
+  const up = state && state.upnext;
+  $("upCard").hidden = !up;
+  if (!up) return;
+  const head = $("upHead");
+  head.classList.toggle("paused", up.paused);
+  head.textContent = up.paused
+    ? "Autoplay paused while you browse. Scroll to the top to start it again."
+    : "Up next in " + Math.max(0, up.left - Math.floor((Date.now() - state.at) / 1000));
+  if ($("upImg").dataset.id !== up.id) { $("upImg").src = thumb(up.id); $("upImg").dataset.id = up.id; }
+  $("upTitle").textContent = up.title;
+  $("upMeta").textContent = [up.channel, up.duration].filter(Boolean).join(" · ");
+}
+function left(key) {
+  if (!state || state[key] == null) return null;
+  return Math.max(0, state[key] - Math.floor((Date.now() - state.at) / 1000));
+}
+function render() {
+  if (!state) return;
+  renderUpnext();
+  const t = left("timer_left");
+  $("chipText").textContent = t != null ? fmt(t) : state.auto ? "Auto" : "Off";
+  $("chip").classList.toggle("on", t != null || state.auto);
+  $("screenBtn").textContent = state.screen_off ? "Screen on" : "Screen off";
+  if (state.volume && !volDrag && Date.now() > volHoldUntil) showVolume(state.volume.level, state.volume.muted);
+  const warn = state.state === "warning" || state.state === "asleep";
+  $("warn").hidden = !warn;
+  if (state.state === "warning") {
+    $("warnTitle").textContent = "Still watching?";
+    $("warnCount").textContent = "Screen off in " + fmt(left("warning_left"));
+  } else if (state.state === "asleep") {
+    $("warnTitle").textContent = "Screen is off";
+    $("warnCount").textContent = "Video paused";
+  }
+  document.querySelectorAll("#opts button").forEach((b) =>
+    b.classList.toggle("on", t == null ? b.dataset.min === "0" : false));
+  $("autoSw").classList.toggle("on", state.auto);
+  $("swipeSw").classList.toggle("on", state.autoswipe);
+  $("swipeChip").classList.toggle("on", state.autoswipe);
+  $("swipeChip").setAttribute("aria-pressed", String(state.autoswipe));
+  $("testBtn").textContent = state.test ? "Stop the test (back to 30 minutes)" : "Test it: wind down after 1 minute";
+  $("testBtn").classList.toggle("on", state.test);
+  if (state.swipe_phase === "countdown" || state.swipe_phase === "final") {
+    setStatus("Winding down: " + (state.swipe_phase === "final" ? "last Short" : state.count + " Shorts left"));
+  } else if (state.test && state.swipe_phase === "swiping") {
+    setStatus("Test: wind-down in " + fmt(left("swipe_starts_in")) + " (don't touch)");
+  } else if (/^(Winding down|Test:)/.test($("status").textContent)) {
+    setStatus("Connected");
+  }
+  $("autoOpts").style.opacity = state.auto ? 1 : 0.4;
+  document.querySelectorAll("#seg button").forEach((b) => b.classList.toggle("on", +b.dataset.n === state.autoplays));
+  $("shortsNote").textContent = "On Shorts: when one Short has looped 20 times (or about 3 minutes " +
+    `of repeats for longer Shorts), or after ${state.shorts_idle_min} minutes without a swipe.`;
+  $("helperNote").textContent = state.helper
+    ? "YouTube helper: connected."
+    : "YouTube helper: not connected, so only the timer works. Right-click the tray icon on the PC > Install YouTube helper.";
+}
+setInterval(() => { render(); }, 1000);
+setInterval(refreshState, 2000);
+document.addEventListener("visibilitychange", refreshState);
+
+// Any touch on the remote means you're awake.
+let lastAwake = 0;
+$("app").addEventListener("pointerdown", () => {
+  const sleepy = state && state.state !== "awake";
+  if (sleepy || Date.now() - lastAwake > 20000) {
+    lastAwake = Date.now();
+    post("/api/awake").then((r) => { if (!handleBad(r)) refreshState(); }).catch(() => {});
+    if (sleepy) { state.state = "awake"; render(); }
+  }
+}, true);
+
+async function setSleep(body) {
+  try {
+    const r = await post("/api/sleep", body);
+    if (handleBad(r)) return;
+    state = await r.json(); state.at = Date.now(); render();
+  } catch { setStatus("PC not reachable", true); }
+}
+
+// ---------- Sheets ----------
+function openSheet(id) { $("shade").hidden = false; $(id).hidden = false; }
+function closeSheets() {
+  const wasBrowsingList = browsing();
+  ["shade", "timerSheet", "moreSheet", "videoSheet"].forEach((id) => { $(id).hidden = true; });
+  if (wasBrowsingList) { wasBrowsing = false; refreshState(); }  // closing the list lets autoplay go on
+}
+$("chip").addEventListener("click", () => { openSheet("timerSheet"); refreshState(); });
+$("moreBtn").addEventListener("click", () => openSheet("moreSheet"));
+$("shade").addEventListener("click", closeSheets);
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeSheets));
+document.querySelectorAll("#opts button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#opts button").forEach((x) => x.classList.toggle("on", x === b));
+  setSleep({ minutes: +b.dataset.min });
+}));
+$("autoSw").addEventListener("click", () => setSleep({ auto: !(state && state.auto) }));
+$("swipeSw").addEventListener("click", () => setSleep({ autoswipe: !(state && state.autoswipe) }));
+$("swipeChip").addEventListener("click", () => {
+  const on = !(state && state.autoswipe);
+  setSleep({ autoswipe: on });
+  if (navigator.vibrate) navigator.vibrate(12);
+  $("fb").textContent = on ? "Auto-scroll on" : "Auto-scroll off";
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { $("fb").textContent = ""; }, 1200);
+});
+$("testBtn").addEventListener("click", () => {
+  const starting = !(state && state.test);
+  setSleep({ test: starting });
+  if (starting) closeSheets();  // then put the phone down: any touch restarts the minute
+});
+document.querySelectorAll("#seg button").forEach((b) => b.addEventListener("click", () => setSleep({ autoplays: +b.dataset.n })));
+$("offNow").addEventListener("click", () => { closeSheets(); send("screenoff"); });
+$("screenBtn").addEventListener("click", () => send(state && state.screen_off ? "screenon" : "screenoff"));
+$("lock").addEventListener("click", () => { localStorage.removeItem("bedRemotePin"); pin = ""; closeSheets(); showLogin(); });
+
+// ---------- Buttons (fire on press; volume and seek repeat while held) ----------
+document.querySelectorAll("button[data-action]").forEach((btn) => {
+  let delay, repeat;
+  const stop = () => { clearTimeout(delay); clearInterval(repeat); btn.classList.remove("down"); };
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btn.classList.add("down");
+    send(btn.dataset.action);
+    if (btn.closest(".sheet")) closeSheets();
+    if (btn.hasAttribute("data-repeat")) {
+      delay = setTimeout(() => { repeat = setInterval(() => send(btn.dataset.action), 150); }, 400);
+    }
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stop));
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+});
+
+// ---------- Gesture pad: swipe up/down, tap, double-tap sides ----------
+let sx = 0, sy = 0, st = 0, tracking = false, tapTimer = null;
+$("pad").addEventListener("pointerdown", (e) => { tracking = true; sx = e.clientX; sy = e.clientY; st = Date.now(); });
+$("pad").addEventListener("pointercancel", () => { tracking = false; });
+$("pad").addEventListener("pointerup", (e) => {
+  if (!tracking) return;
+  tracking = false;
+  const dx = e.clientX - sx, dy = e.clientY - sy;
+  if (Math.abs(dy) > 45 && Math.abs(dy) > Math.abs(dx)) { send(dy < 0 ? "next" : "prev"); return; }
+  if (Math.abs(dx) > 15 || Math.abs(dy) > 15 || Date.now() - st > 500) return;
+  if (tapTimer) {
+    clearTimeout(tapTimer); tapTimer = null;
+    const r = $("pad").getBoundingClientRect();
+    send(e.clientX < r.left + r.width / 2 ? "back" : "forward");
+  } else {
+    tapTimer = setTimeout(() => { tapTimer = null; send("playpause"); }, 280);
+  }
+});
+
+// ---------- Volume strip: the PC volume is wherever your finger is ----------
+// Top = 100, middle = 50, bottom = 0. The bar shows the real PC volume the rest of the time.
+const vol = $("vol");
+let volDrag = false, volHoldUntil = 0, volWant = null, volBusy = false;
+function showVolume(level, muted) {
+  $("volFill").style.height = level + "%";
+  $("volNum").textContent = muted ? "mute" : level;
+  vol.classList.toggle("muted", !!muted);
+  vol.setAttribute("aria-valuenow", level);
+}
+function levelAt(y) {
+  const r = vol.getBoundingClientRect(), edge = 14;  // the last 14px at each end = exactly 100 / 0
+  const frac = (r.bottom - edge - y) / (r.height - 2 * edge);
+  return Math.round(Math.min(1, Math.max(0, frac)) * 100);
+}
+async function sendVolume() {
+  if (volBusy || volWant == null) return;
+  const level = volWant;
+  volWant = null; volBusy = true;
+  try {
+    const r = await post("/api/cmd", { action: "setvol", level });
+    if (!handleBad(r)) { setStatus("Connected"); lastAwake = Date.now(); }
+  } catch { setStatus("PC not reachable", true); }
+  volBusy = false;
+  sendVolume();  // the finger moved on while that was on its way: catch up
+}
+function volumeTo(y) {
+  const level = levelAt(y);
+  showVolume(level, false);
+  $("fb").textContent = "Volume " + level;
+  if (level !== volWant) { volWant = level; sendVolume(); }
+}
+vol.addEventListener("pointerdown", (e) => {
+  vol.setPointerCapture(e.pointerId);
+  volDrag = true; vol.classList.add("drag");
+  if (navigator.vibrate) navigator.vibrate(8);
+  clearTimeout(flashTimer);
+  volumeTo(e.clientY);
+});
+vol.addEventListener("pointermove", (e) => { if (volDrag) volumeTo(e.clientY); });
+function volEnd() {
+  if (!volDrag) return;
+  volDrag = false; vol.classList.remove("drag");
+  volHoldUntil = Date.now() + 2500;  // don't let a state reply from before the move pull the bar back
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { $("fb").textContent = ""; }, 700);
+}
+vol.addEventListener("pointerup", volEnd);
+vol.addEventListener("pointercancel", volEnd);
+
+// ---------- Touchpad + keyboard screen ----------
+const kb = $("kb"), tp = $("tp");
+$("toTouch").addEventListener("click", () => {
+  closeSheets(); $("remoteView").hidden = true; $("touchView").hidden = false;
+});
+$("backBtn").addEventListener("click", () => {
+  kb.blur(); $("touchView").hidden = true; $("remoteView").hidden = false;
+});
+
+let mx = 0, my = 0, mw = 0, inflight = false;
+function pump() {
+  if (inflight) return;
+  const dx = Math.trunc(mx), dy = Math.trunc(my), wheel = Math.trunc(mw);
+  if (!dx && !dy && !wheel) return;
+  mx -= dx; my -= dy; mw -= wheel;
+  inflight = true;
+  post("/api/mouse", { dx, dy, wheel }).then(handleBad)
+    .catch(() => setStatus("PC not reachable", true))
+    .finally(() => { inflight = false; pump(); });
+}
+const pts = new Map();
+let maxPts = 0, travel = 0, downAt = 0;
+tp.addEventListener("pointerdown", (e) => {
+  tp.setPointerCapture(e.pointerId);
+  if (pts.size === 0) { maxPts = 0; travel = 0; downAt = Date.now(); }
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  maxPts = Math.max(maxPts, pts.size);
+});
+tp.addEventListener("pointermove", (e) => {
+  const p = pts.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  travel += Math.abs(dx) + Math.abs(dy);
+  if (pts.size === 1 && maxPts === 1) {
+    const accel = 1.4 + Math.min(Math.hypot(dx, dy), 30) / 12;
+    mx += dx * accel; my += dy * accel;
+  } else if (pts.size >= 2) {
+    mw += (dy / pts.size) * 5;
+  }
+  pump();
+});
+tp.addEventListener("pointerup", (e) => {
+  if (!pts.delete(e.pointerId)) return;
+  if (pts.size === 0 && travel < 12 && Date.now() - downAt < 300) send(maxPts >= 2 ? "rightclick" : "click");
+});
+tp.addEventListener("pointercancel", (e) => { pts.delete(e.pointerId); travel = Infinity; });
+
+let kbPrev = [], typeChain = Promise.resolve();
+function queueType(text, backspaces) {
+  typeChain = typeChain.then(() => post("/api/type", { text, backspaces })).then(handleBad)
+    .catch(() => setStatus("PC not reachable", true));
+}
+kb.addEventListener("input", () => {
+  const now = Array.from(kb.value);
+  let i = 0;
+  while (i < kbPrev.length && i < now.length && kbPrev[i] === now[i]) i++;
+  const backspaces = kbPrev.length - i, text = now.slice(i).join("");
+  kbPrev = now;
+  if (backspaces || text) queueType(text, backspaces);
+});
+function kbEnter() { queueType("\n", 0); kb.value = ""; kbPrev = []; }
+function kbBackspace() {
+  if (kbPrev.length) { kbPrev.pop(); kb.value = kbPrev.join(""); }
+  queueType("", 1);
+}
+kb.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); kbEnter(); } });
+document.querySelectorAll("[data-key]").forEach((btn) => {
+  const keepFocus = (e) => e.preventDefault();
+  btn.addEventListener("mousedown", keepFocus);
+  btn.addEventListener("touchstart", keepFocus, { passive: false });
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btn.classList.add("down");
+    const k = btn.dataset.key;
+    if (k === "enter") kbEnter(); else if (k === "backspace") kbBackspace(); else send(k);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, () => btn.classList.remove("down")));
+});
+
+// ---------- Start ----------
+$("connect").addEventListener("click", () => tryPin($("pin").value.trim()));
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") tryPin($("pin").value.trim()); });
+
+const fromLink = new URLSearchParams(location.hash.slice(1)).get("pin");
+if (fromLink) history.replaceState(null, "", location.pathname);
+if (fromLink) tryPin(fromLink);
+else if (pin) tryPin(pin);
+else showLogin();
+</script>
+</body>
+</html>
