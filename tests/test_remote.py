@@ -13,6 +13,7 @@ remote._send = lambda inputs: sent.append(list(inputs))
 remote.PIN = "123456"
 import pathlib, tempfile
 remote.CONFIG = pathlib.Path(tempfile.mkdtemp()) / "config.json"
+remote.LOG = remote.CONFIG.parent / "bed-remote.log"   # never the real log
 # Pretend volume, so the tests never touch the real speakers.
 FAKE_VOL = {"level": 30, "muted": True}
 def fake_set_volume(level):
@@ -235,7 +236,8 @@ def loops_case(n, length, touched_at=None):
     w, shown = fresh()
     if touched_at is not None:
         w.helper_report(True, True, False, False, loops=touched_at, loop_len=length); w.activity()
-    w.helper_report(True, True, False, False, loops=n, loop_len=length); w.tick()
+    w.helper_report(True, True, False, False, loops=n, loop_len=length)
+    w.last_activity -= 100; w.tick()
     return w.state
 check("5s Short: 19 loops is fine", loops_case(19, 5), "awake")
 check("5s Short: 20 loops asks", loops_case(20, 5), "warning")
@@ -248,7 +250,7 @@ check("loops before your last touch don't count", loops_case(10, 60, touched_at=
 w, shown = fresh()
 w.helper_report(True, True, False, False, loops=15, loop_len=5); w.activity()
 w.helper_report(True, True, False, False, loops=0, loop_len=5)
-w.helper_report(True, True, False, False, loops=20, loop_len=5); w.tick()
+w.helper_report(True, True, False, False, loops=20, loop_len=5); w.last_activity -= 100; w.tick()
 check("new Short starts the count over", w.state, "warning")
 check("loops on a regular video ignored", (lambda w: (w[0].helper_report(True, False, False, False, loops=50, loop_len=5), w[0].tick(), w[0].state)[2])(fresh()), "awake")
 check("bad loops value rejected", post_json("/api/yt", "", {"loops": "lots"}, H)[0], 400)
@@ -295,7 +297,7 @@ w.autoswipe = False
 w.helper_report(True, True, False, False); w.last_activity -= 16 * 60; w.tick()
 check("auto-scroll off: old 15-min Shorts rule still applies", w.state, "warning")
 w, shown = fresh_swipe()
-w.helper_report(True, True, False, False, loops=20, loop_len=5); w.tick()
+w.helper_report(True, True, False, False, loops=20, loop_len=5); w.last_activity -= 100; w.tick()
 check("safety net: if swiping ever fails, 20 loops still asks", w.state, "warning")
 r = post_json("/api/sleep", "123456", {"autoswipe": True})
 check("phone switch turns auto-scroll on (and saves it)", (r[1]["autoswipe"], json.loads(remote.CONFIG.read_text())["shorts_autoswipe"]), (True, True))
@@ -356,6 +358,33 @@ def broken(level): raise OSError("no speakers")
 remote.set_volume = broken
 check("no speakers -> 503, not a crash", post_json("/api/cmd", "123456", {"action": "setvol", "level": 10})[0], 503)
 remote.set_volume = fake_set_volume
+
+# ---------- Typing / using the PC while a Short loops ----------
+w, shown = fresh()
+w.helper_report(True, True, False, False, loops=25, loop_len=10, short_id="s:aaaaaaaaaaa")
+w.last_activity -= 30; w.tick()
+check("touched 30 s ago: no question even after 25 loops", w.state, "awake")
+w.last_activity -= 70; w.tick()
+check("...but after 100 s untouched it asks", w.state, "warning")
+# Two YouTube tabs reporting in turn must not undo the reset your typing made
+w, shown = fresh()
+A, B = "s:aaaaaaaaaaa", "s:bbbbbbbbbbb"
+w.helper_report(True, True, False, False, loops=30, loop_len=10, short_id=A)
+w.helper_report(True, False, False, False)                                    # tab 2: a regular video
+w.helper_report(True, True, False, False, loops=7, loop_len=60, short_id=B)   # tab 3: another Short
+w.activity()   # you type
+for _ in range(5):
+    w.helper_report(True, True, False, False, loops=30, loop_len=10, short_id=A)
+    w.helper_report(True, False, False, False)
+    w.helper_report(True, True, False, False, loops=7, loop_len=60, short_id=B)
+    w.helper_report(True, True, False, False, loops=30, loop_len=10, short_id=A)
+w.last_activity -= 100; w.tick()
+check("other tabs' reports don't bring back loops from before your touch", (w.state, w.loop_counts[A][1]), ("awake", 0))
+w.helper_report(True, True, False, False, loops=50, loop_len=10, short_id=A); w.tick()
+check("loops after your touch still count", (w.state, w.loop_counts[A][1]), ("warning", 20))
+check("helper sends short_id", post_json("/api/yt", "", {"playing": True, "short": True, "short_id": "s:aaaaaaaaaaa", "loops": 2}, H)[0], 200)
+check("odd short_id ignored, not rejected", post_json("/api/yt", "", {"playing": True, "short": True, "short_id": 5}, H)[0], 200)
+check("the log records why", "Still watching?" in remote.LOG.read_text(encoding="utf-8"), True)
 
 srv.shutdown()
 print("ALL PASS" if all(results) else "SOME FAILED")

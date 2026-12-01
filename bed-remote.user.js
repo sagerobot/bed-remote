@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bed Remote helper
 // @namespace    bed-remote.local
-// @version      1.5
+// @version      1.6
 // @description  Tells Bed Remote (on this PC) what YouTube is playing and suggesting, so your phone can pick videos, run the up-next countdown, and notice when you fall asleep. Talks only to 127.0.0.1.
 // @match        https://www.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -232,7 +232,11 @@
     const { id, short } = currentVideo();
     const body = { playing: !!(id && playingVideo()), short };
     if (resumed) { body.resumed = true; resumed = false; }
-    if (short) { body.loops = id === loopId ? loops : 0; body.loop_len = id === loopId ? loopLen : 0; }
+    if (short) {
+      body.short_id = id;
+      body.loops = id === loopId ? loops : 0;
+      body.loop_len = id === loopId ? loopLen : 0;
+    }
     if (id && id !== lastId) {
       // The first video after a page load isn't reported: YouTube's autoplay never
       // reloads the page, so only later changes can be autoplays.

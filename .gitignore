@@ -1,8 +1,9 @@
 # Holds your PIN: never commit it
 config.json
 
-# Crash log written by the tray app
+# Logs written by the tray app
 bed-remote-error.log
+bed-remote.log
 
 __pycache__/
 *.pyc

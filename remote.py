@@ -319,6 +319,22 @@ HELPER_FRESH = 6       # seconds a YouTube-helper heartbeat counts as live
 SHORT_MAX_LOOPS = 20
 SHORT_MIN_LOOPS = 3
 SHORT_LOOP_SECONDS = 180
+AUTO_MIN_IDLE = 90     # the "fell asleep" rules never fire this soon after any touch (PC or phone)
+LOG = HERE / "bed-remote.log"
+
+
+def log(message):
+    """Print a line and keep it in bed-remote.log (the last few hundred lines), so you can see
+    afterwards why the screen went dark."""
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {message}"
+    print("  " + line[11:])
+    try:
+        old = LOG.read_text(encoding="utf-8").splitlines()[-299:] if LOG.exists() else []
+        LOG.write_text("".join(f"{x}{chr(10)}" for x in old + [line]), encoding="utf-8")
+    except OSError:
+        pass
+
+
 # Auto-scroll Shorts: after this long without a touch, count down this many Shorts
 # on the ultrawide; the last one plays twice while fading out, then sleep.
 AUTOSWIPE_MINUTES = 30
@@ -376,7 +392,10 @@ class SleepWatch:
         self.upnext = None           # the helper's own autoplay countdown, if one is running
         self.hold_until = 0.0        # autoplay paused while you scroll the video list
         self.short_loops = 0         # times the current Short has looped (from the helper)
-        self.loops_base = 0          # ...as of your last touch
+        # Short id -> [loops last reported, loops since your last touch]. Kept per Short so that
+        # reports from a second YouTube tab can't undo the count reset your touch made.
+        self.loop_counts = {}
+        self.loop_id = None
         self.loop_len = 0            # its length in seconds
         self.autoswipe = bool(cfg.get("shorts_autoswipe", False))
         self.swipe_phase = "swiping"  # swiping -> countdown (5..2) -> final (1, plays twice) -> done
@@ -394,7 +413,8 @@ class SleepWatch:
         with self.lock:
             self.last_activity = time.monotonic()
             self.autoplays = 0
-            self.loops_base = self.short_loops
+            for entry in self.loop_counts.values():
+                entry[1] = 0
             self.state = "awake"
             self._reset_swipe()
             if from_pc:
@@ -453,21 +473,32 @@ class SleepWatch:
             self.hold_until = time.monotonic() + 6 if on else 0.0
 
     def helper_report(self, playing, short, event_video, gesture, videos=None, upnext=False,
-                      loops=0, loop_len=0, resumed=False):
+                      loops=0, loop_len=0, resumed=False, short_id=None):
         """Heartbeat from the YouTube helper. Returns the reply for it."""
         if resumed:
-            print(f"  {time.strftime('%H:%M:%S')}  A Short stopped by itself during auto-scroll: started it again")
-        reply = self._helper_report(playing, short, event_video, gesture, videos, upnext, loops, loop_len)
+            log("A Short stopped by itself during auto-scroll: started it again")
+        reply = self._helper_report(playing, short, event_video, gesture, videos, upnext, loops, loop_len,
+                                    short_id)
         self._update()  # the Shorts countdown number may have changed
         return reply
 
-    def _helper_report(self, playing, short, event_video, gesture, videos, upnext, loops, loop_len):
+    def _helper_report(self, playing, short, event_video, gesture, videos, upnext, loops, loop_len,
+                       short_id=None):
         now = time.monotonic()
         with self.lock:
             self.helper = {"playing": playing, "short": short}
             self.helper_seen = now
-            if loops < self.short_loops:   # a different Short: its count started over
-                self.loops_base = 0
+            if short:
+                key = short_id or "?"   # older helpers don't send the id
+                entry = self.loop_counts.get(key)
+                if entry is None:
+                    entry = self.loop_counts[key] = [loops, loops]
+                    while len(self.loop_counts) > 8:
+                        del self.loop_counts[next(iter(self.loop_counts))]
+                elif loops > entry[0]:
+                    entry[1] += loops - entry[0]
+                entry[0] = loops   # lower = it started over (a new Short, with an older helper)
+                self.loop_id = key
             self.short_loops, self.loop_len = loops, loop_len
             if videos is not None and videos != self.videos:
                 self.videos = videos
@@ -525,15 +556,16 @@ class SleepWatch:
                     self.timer_end = None
                     self.test_until = 0.0  # a test run ends test mode
                     self.commands.append({"do": "stop"})
-                    print(f"  {time.strftime('%H:%M:%S')}  Asleep after the last Short: stopping and turning the screen black")
+                    log("Asleep after the last Short: stopping and turning the screen black")
             elif self.state == "awake" and self.swipe_phase != "swiping":
                 self._reset_swipe()  # left Shorts, or auto-scroll switched off
             if self.state == "awake":
                 reason = None
                 if self.timer_end and now >= self.timer_end:
                     reason = "sleep timer ended"
-                elif self.auto and playing:
-                    untouched_loops = self.short_loops - self.loops_base
+                elif self.auto and playing and now - self.last_activity >= AUTO_MIN_IDLE:
+                    entry = self.loop_counts.get(self.loop_id)
+                    untouched_loops = entry[1] if entry else 0
                     if self.autoplays >= self.autoplay_limit:
                         reason = f"{self.autoplays} video(s) autoplayed untouched"
                     elif self.helper.get("short") and (
@@ -547,7 +579,8 @@ class SleepWatch:
                 if reason:
                     self.state = "warning"
                     self.warning_end = now + WARN_SECONDS
-                    print(f"  {time.strftime('%H:%M:%S')}  Still watching? ({reason})")
+                    log(f"Still watching? ({reason}; last touch {int(now - self.last_activity)} s ago, "
+                        f"Short {self.loop_id}, {self.loop_len} s long)")
             elif self.state == "warning" and now >= self.warning_end:
                 self.state = "asleep"
                 self.timer_end = None
@@ -557,7 +590,7 @@ class SleepWatch:
                         self.commands.append({"do": "sleep"})  # fade out, then pause
                 else:
                     pause_with_key = True  # no helper: best guess is that it's playing
-                print(f"  {time.strftime('%H:%M:%S')}  Asleep: pausing and turning the screen black")
+                log("Asleep: pausing and turning the screen black")
         if pause_with_key:
             press(ACTIONS["playpause"])
         self._update()
@@ -688,6 +721,8 @@ class Handler(BaseHTTPRequestHandler):
                 loops=loops,
                 loop_len=loop_len,
                 resumed=body.get("resumed") is True,
+                short_id=(body["short_id"] if isinstance(body.get("short_id"), str)
+                          and 0 < len(body["short_id"]) <= 40 else None),
             )
         except (ValueError, TypeError, AttributeError, OverflowError):
             return self.reply_json(400, {"error": "bad request"})
