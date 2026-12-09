@@ -15,8 +15,11 @@ fall asleep and turns only the OLED ultrawide black. Plus a touchpad and keyboar
    It runs only on youtube.com and talks only to Bed Remote on this PC (127.0.0.1).
    Violentmonkey picks up new versions from Bed Remote by itself.
 
+5. **Start with Windows (optional):** run `.\setup-autostart.ps1` (no administrator needed).
+   Bed Remote then starts by itself when you sign in. `.\setup-autostart.ps1 -Remove` undoes it.
+
 ## Every time
-1. Double-click **Start Bed Remote.bat**. A red play icon appears in the system tray
+1. Double-click **Start Bed Remote.bat** (not needed if it starts with Windows). A red play icon appears in the system tray
    (if you don't see it, click the **^** arrow next to the clock; you can drag it onto the taskbar).
 2. Click the tray icon. A QR code appears; scan it with your phone's camera.
    The remote opens already logged in. Add it to your home screen so it opens like an app.
