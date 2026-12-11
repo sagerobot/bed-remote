@@ -1,7 +1,45 @@
 # Bed Remote
 
-Control YouTube on your PC from your phone in bed, with a sleep timer that notices when you
-fall asleep and turns only the OLED ultrawide black. Plus a touchpad and keyboard for everything else.
+Control YouTube on your PC from your phone in bed: swipe through Shorts, scrub, change the volume,
+use a touchpad and keyboard. A sleep timer notices when you've dozed off, fades the audio out and
+turns only the OLED ultrawide black.
+
+![The phone remote and its Videos drawer](docs/images/remote.webp)
+
+## Why
+
+I like to fall asleep to YouTube with the PC on the other side of the room. Getting up to skip a
+video, turn the volume down or wake the screen kills the mood, and leaving it all night burns an
+OLED ultrawide for no reason. So the PC serves a small web page I open on my phone, and a sleep
+timer that works out when I've stopped watching and turns off just the ultrawide.
+
+## How it works
+
+```
+phone page --(PIN, home network)--> Bed Remote tray app --> keys, mouse, volume, overlays
+                                          ^
+Firefox + userscript on youtube.com ------+  (127.0.0.1 only)
+```
+
+- **`remote.py`** is a small web server (Python standard library only) on port 8765. It turns
+  requests from the phone into media keys, key presses, mouse moves and volume changes, and runs the
+  sleep rules and the "Still watching?" and black overlays.
+- **`tray.pyw`** puts it in the system tray and shows a QR code that opens the remote on your phone
+  already logged in.
+- **`remote.html`** is the whole phone page, one HTML file. Add it to your home screen and it opens
+  like an app.
+- **`bed-remote.user.js`** is an optional userscript (via Violentmonkey in Firefox) that runs only on
+  youtube.com. It tells Bed Remote what's playing and what's suggested, and makes the Videos drawer,
+  page switching, Up next and Auto-scroll Shorts possible. It talks only to Bed Remote on the same PC.
+
+## Requirements
+
+- Windows, with Python 3 (the server uses only the standard library; the tray needs
+  `pystray`, `qrcode` and `pillow` from `requirements.txt`).
+- A phone on the same home network (Wi-Fi), on a network Windows calls **Private**.
+- For the YouTube helper features: Firefox with Violentmonkey.
+
+![Sleep timer settings, and the "Still watching?" screen](docs/images/sleep-timer.webp)
 
 ## One-time setup
 1. Open PowerShell **as administrator**, `cd` into this folder, and run `.\setup-firewall.ps1`.
@@ -65,7 +103,8 @@ Any touch at any point starts the 30 minutes over. While auto-scroll is on, the 
   - If YouTube *autoplays* the next video (1, 2 or 3 in a row, you choose) and nobody touched the
     remote, the mouse or the keyboard since, it asks if you're still watching.
   - On Shorts: when one Short has looped 20 times since your last touch, or at least 3 times
-    adding up to 3 minutes (a 60 s Short: 3 loops; a 30 s Short: 6). Or after 15 minutes without a swipe.
+    adding up to 3 minutes (a 60 s Short: 3 loops; a 30 s Short: 6). Or after 15 minutes without a swipe
+    (change it with `"sleep_shorts_idle_min"` in `config.json`).
 - None of these rules fire within 90 seconds of any touch: typing or moving the mouse anywhere on
   the PC (a comment, another window) counts, and so does the remote.
 - `bed-remote.log` (next to `remote.py`) records each time it asked or went dark, and why.
@@ -77,6 +116,8 @@ Any touch at any point starts the 30 minutes over. While auto-scroll is on, the 
   After **Screen off**, phone buttons (like volume) keep it black; use **Screen on** or the mouse.
 - The overlays go on the main monitor (the ultrawide). To use another, add
   `"screen_off_monitor": "\\\\.\\DISPLAY3"` to `config.json`.
+
+![The Up next card in the Videos drawer, and the touchpad and keyboard](docs/images/up-next-touchpad.webp)
 
 ### Touchpad and keyboard (⋯ > Touchpad and keyboard)
 - Drag one finger to move the mouse; tap to left-click.
@@ -96,3 +137,16 @@ Any touch at any point starts the 30 minutes over. While auto-scroll is on, the 
 - Reachable only on networks Windows calls Private. Never port-forward 8765 on your router.
 - New PIN: `python remote.py --new-pin` (phones will be asked for it again).
 - Remove the firewall rule: `.\setup-firewall.ps1 -Remove` (as administrator).
+
+## Tests
+
+Run them from the project folder; none of them press real keys, move the real mouse, change the
+real volume or touch your `config.json`.
+
+```sh
+python tests/test_remote.py      # the main suite: server, PIN, sleep rules, Shorts auto-scroll, volume
+python tests/preview_remote.py   # try the phone page at http://127.0.0.1:8799/#pin=123456 (actions are only printed)
+```
+
+The screenshot scripts for the tray, overlays and Shorts counter are described in
+[tests/README.md](tests/README.md).
