@@ -13,6 +13,7 @@ remote.press = lambda vk: print("pressed", vk, flush=True)
 remote.PORT = 8799
 remote.lan_ip = lambda: "127.0.0.1"
 remote.CONFIG = __import__("pathlib").Path(out) / "test_config.json"
+remote.LOG = __import__("pathlib").Path(out) / "test.log"   # never the real log
 remote.make_server = lambda port=None: ThreadingHTTPServer(("127.0.0.1", 8799), remote.Handler)
 loader = importlib.machinery.SourceFileLoader("tray", os.path.join(folder, "tray.pyw"))
 spec = importlib.util.spec_from_loader("tray", loader); tray = importlib.util.module_from_spec(spec); loader.exec_module(tray)

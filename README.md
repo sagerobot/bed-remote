@@ -107,7 +107,8 @@ Any touch at any point starts the 30 minutes over. While auto-scroll is on, the 
     (change it with `"sleep_shorts_idle_min"` in `config.json`).
 - None of these rules fire within 90 seconds of any touch: typing or moving the mouse anywhere on
   the PC (a comment, another window) counts, and so does the remote.
-- `bed-remote.log` (next to `remote.py`) records each time it asked or went dark, and why.
+- `bed-remote.log` (next to `remote.py`) records each start and quit, and each time it asked or went dark
+  and why. A start with no quit before it means something else closed it.
 - **Then:** "Still watching?" covers the ultrawide (and the phone) for 2 minutes. Touch the remote
   or move the mouse to dismiss it. Otherwise the video fades out over 20 seconds and pauses,
   and the ultrawide goes pure black (OLED pixels off). Its volume is put back for next time.

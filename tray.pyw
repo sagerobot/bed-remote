@@ -7,6 +7,7 @@ Needs: pip install pystray qrcode pillow
 """
 
 import ctypes
+import os
 import queue
 import sys
 import threading
@@ -203,6 +204,7 @@ class TrayApp:
         self.icon.notify("New PIN set. Phones need to scan the new QR code.", "Bed Remote")
 
     def quit(self):
+        remote.log("Bed Remote quit from the tray menu")
         self.icon.stop()
         self.server.shutdown()
         self.root.destroy()
@@ -318,6 +320,8 @@ class TrayApp:
                 "Look for its icon in the system tray (you may need to click ^).")
             self.root.destroy()
             return
+        # A start with no "quit" line before it means the last run was killed, not closed.
+        remote.log(f"Bed Remote started (process {os.getpid()})")
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         remote.SLEEP.on_overlay = lambda kind, left: self.events.put(("overlay", kind, left))
         remote.start_watch()
